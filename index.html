@@ -500,12 +500,12 @@
                                     <button type="button" onclick="filterBoqCatalog('كهرباء')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">كهرباء</button>
                                     <button type="button" onclick="filterBoqCatalog('أرضيات وبلاط')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">أرضيات وبلاط</button>
                                     <button type="button" onclick="filterBoqCatalog('دهانات وبياض')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">دهانات وبياض</button>
-                                    <button type="button" onclick="filterBoqCatalog('نجارة وألوميتال')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">نجارة وألوميتال</button>
-                                </div>
-                            </div>
-
-                            <div class="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-semibold">
-                                تنبيه: لم يتمكن العارض التلقائي من قراءة محتوى ملف «مقايسة تقديرية لأعمال الصيانة.xlsx» مباشرة، لذا تم تهيئة الكتالوج ليكون هو المرجع الوحيد للمقايسات ويمكنك تعديل الفئات أو استيراد البنود من Excel مباشرة.
+                            <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 font-semibold flex flex-wrap items-center justify-between gap-2">
+                                <span id="boq-source-label">المرجع الحالي: <strong id="boq-source-name">مقايسة تقديرية لأعمال الصيان2ة.csv</strong> (<span id="boq-catalog-count">6</span> بنود)</span>
+                                <label class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer font-bold">
+                                    تحميل ملف المقايسة (CSV / XLSX)
+                                    <input type="file" id="boq-file-input" accept=".csv,.xlsx,.xls" onchange="handleBoqFileUpload(event)" class="hidden">
+                                </label>
                             </div>
                             <div id="boq-catalog-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto p-1"></div>
                         </div>
@@ -697,10 +697,11 @@
 
     <script>
         const STORAGE_KEY = "building_system_v4_final";
-        const BOQ_REFERENCE_SOURCE = "مقايسة تقديرية لأعمال الصيان2ة.csv (المرجع الأساسي والوحيد)";
+        const BOQ_STORAGE_KEY = "building_boq_catalog_v1";
+        let BOQ_REFERENCE_SOURCE = "مقايسة تقديرية لأعمال الصيان2ة.csv (المرجع الأساسي والوحيد)";
 
-        // كتالوج بنود المقايسة التقديرية المرجعية (موحّد كمرجع وحيد من ملف CSV المرفق)
-        const BOQ_CATALOG = [
+        // كتالوج بنود المقايسة التقديرية المرجعية (يُحدّث تلقائياً عند رفع ملف CSV/XLSX أو من التخزين المحلي)
+        let BOQ_CATALOG = [
             { id: "BOQ-01", cat: "صرف وتغذية", name: "توريد وتركيب مواسير تغذية مياه وصرف صحي (حسب المقايسة)", unit: "م.ط", rate: 0 },
             { id: "BOQ-02", cat: "عزل مائي", name: "أعمال عزل مائي وحراري للأسطح ودورات المياه (حسب المقايسة)", unit: "م²", rate: 0 },
             { id: "BOQ-03", cat: "كهرباء", name: "أعمال صيانة وتأهيل شبكات ولوحات الكهرباء (حسب المقايسة)", unit: "مقطوعية", rate: 0 },
@@ -708,88 +709,94 @@
             { id: "BOQ-05", cat: "دهانات وبياض", name: "معالجة رطوبة ودهانات حوائط وأسقف (حسب المقايسة)", unit: "م²", rate: 0 },
             { id: "BOQ-06", cat: "نجارة وألوميتال", name: "إصلاح وتوريد أبواب وشبابيك خشب وألوميتال (حسب المقايسة)", unit: "عدد", rate: 0 }
         ];
-
-        const STATUS_META = {
-            structural: {
-                label: "تحتاج إلى معاينة إنشائية",
-                badgeClass: "bg-red-100 text-red-800 border border-red-200",
-                cardClass: "border-red-600 bg-red-50",
-                textClass: "text-red-900",
-                desc: "أولوية قصوى: توجد مؤشرات إنشائية تستلزم تدخل مهندس إنشائي ودراسة تدعيم قبل الصيانة."
-            },
-            urgent: {
-                label: "حالة عاجلة (مقايسات)",
-                badgeClass: "bg-orange-100 text-orange-800 border border-orange-200",
-                cardClass: "border-orange-500 bg-orange-50",
-                textClass: "text-orange-900",
-                desc: "أولوية عاجلة: يتطلب المبنى مقايسات فورية للمرافق أو العزل أو الكهرباء أو الأرضيات."
-            },
-            moderate: {
-                label: "حالة متوسطة",
-                badgeClass: "bg-amber-100 text-amber-800 border border-amber-200",
-                cardClass: "border-amber-400 bg-amber-50",
-                textClass: "text-amber-900",
-                desc: "أولوية متوسطة: تضرر محدود في بند واحد أو أكثر بدون تأثير إنشائي."
-            },
-            good: {
-                label: "حالة جيدة",
-                badgeClass: "bg-emerald-100 text-emerald-800 border border-emerald-200",
-                cardClass: "border-emerald-500 bg-emerald-50",
-                textClass: "text-emerald-900",
-                desc: "صيانة وقائية: المبنى في حالة جيدة ولا يحتاج إلى تدخل عاجل."
-            }
-        };
-
-        let records = [];
-        let selectedBoq = [];
-        let photosState = { exterior: [], interior: [], defects: [] };
-        let currentBoqCat = "all";
-        let recordsStatusFilter = "all";
-        let pendingExcelRows = [];
-        let modalBuildingId = null;
-        let doughnutChartInstance = null;
-        let barChartInstance = null;
-
-        function showToast(msg) {
-            const el = document.getElementById("toast");
-            el.textContent = msg;
-            el.classList.remove("hidden");
-            clearTimeout(showToast._t);
-            showToast._t = setTimeout(() => el.classList.add("hidden"), 3200);
-        }
-
-        function formatNum(n) {
-            return Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 0 });
-        }
-
-        function escapeHtml(str) {
-            return String(str || "")
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;");
-        }
-
-        function loadRecords() {
+        function loadBoqCatalogFromStorage() {
             try {
-                const raw = localStorage.getItem(STORAGE_KEY);
-                records = raw ? JSON.parse(raw) : [];
-                if (!Array.isArray(records)) records = [];
+                const raw = localStorage.getItem(BOQ_STORAGE_KEY);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed.items) && parsed.items.length) {
+                    BOQ_CATALOG = parsed.items;
+                    if (parsed.source) BOQ_REFERENCE_SOURCE = parsed.source;
+                }
             } catch (e) {
-                records = [];
+                // تجاهل أخطاء التخزين المحلي
             }
         }
 
-        function saveRecords() {
+        function saveBoqCatalogToStorage() {
             try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+                localStorage.setItem(BOQ_STORAGE_KEY, JSON.stringify({
+                    source: BOQ_REFERENCE_SOURCE,
+                    items: BOQ_CATALOG
+                }));
             } catch (e) {
-                showToast("تنبيه: مساحة التخزين المحلية ممتلئة، تم الحفظ في الجلسة الحالية");
+                // تجاهل أخطاء التخزين المحلي
             }
+        }
+
+        function updateBoqSourceBadge() {
+            const nameEl = document.getElementById("boq-source-name");
+            const countEl = document.getElementById("boq-catalog-count");
+            if (nameEl) nameEl.textContent = BOQ_REFERENCE_SOURCE;
+            if (countEl) countEl.textContent = BOQ_CATALOG.length;
+        }
+
+        function normalizeBoqRows(rows) {
+            return rows
+                .map((row, i) => {
+                    const keys = Object.keys(row || {});
+                    const findVal = (candidates) => {
+                        for (const k of keys) {
+                            const clean = k.trim();
+                            if (candidates.some(c => clean.includes(c))) return row[k];
+                        }
+                        return "";
+                    };
+                    const name = String(findVal(["البند", "الوصف", "اسم", "item", "description", "name"]) || "").trim();
+                    if (!name) return null;
+                    const id = String(findVal(["الكود", "كود", "م", "id", "code"]) || `BOQ-${String(i + 1).padStart(2, "0")}`).trim();
+                    const cat = String(findVal(["الفئة", "القسم", "التصنيف", "category", "cat"]) || "عام").trim();
+                    const unit = String(findVal(["الوحدة", "وحدة", "unit"]) || "مقطوعية").trim();
+                    const rateRaw = findVal(["السعر", "فئة", "سعر", "rate", "price"]);
+                    const rate = parseFloat(String(rateRaw || 0).replace(/[^\d.]/g, "")) || 0;
+                    return { id, cat, name, unit, rate };
+                })
+                .filter(Boolean);
+        }
+
+        function handleBoqFileUpload(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const wb = XLSX.read(data, { type: "array" });
+                    const ws = wb.Sheets[wb.SheetNames[0]];
+                    const json = XLSX.utils.sheet_to_json(ws, { defval: "" });
+                    const items = normalizeBoqRows(json);
+                    if (!items.length) {
+                        return showToast("لم يتم العثور على بنود صالحة في ملف المقايسة");
+                    }
+                    BOQ_CATALOG = items;
+                    BOQ_REFERENCE_SOURCE = file.name;
+                    selectedBoq = [];
+                    saveBoqCatalogToStorage();
+                    updateBoqSourceBadge();
+                    filterBoqCatalog("all");
+                    renderSelectedBoq();
+                    showToast(`تم تحميل ${items.length} بند من ${file.name}`);
+                } catch (err) {
+                    showToast("تعذر قراءة ملف المقايسة، تأكد من صيغة CSV أو XLSX");
+                }
+            };
+            reader.readAsArrayBuffer(file);
         }
 
         function initApp() {
             loadRecords();
+            loadBoqCatalogFromStorage();
+            updateBoqSourceBadge();
             renderBoqCatalog();
             renderSelectedBoq();
             evaluateLiveStatus();
