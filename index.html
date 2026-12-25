@@ -491,7 +491,7 @@
                             <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-100 px-3.5 py-2 rounded-xl">
                                 <h3 class="font-bold text-sm text-navy-900 flex items-center gap-2">
                                     <span class="w-5 h-5 rounded-full bg-navy-900 text-white text-xs flex items-center justify-center">3</span>
-                                    اختيار بنود المقايسة التقديرية (حسب الفئة)
+                                    اختيار بنود المقايسة التقديرية (حسب المرجع المعتمد)
                                 </h3>
                                 <div class="flex items-center gap-1.5 flex-wrap" id="boq-cat-filters">
                                     <button type="button" onclick="filterBoqCatalog('all')" class="boq-flt px-2.5 py-1 rounded-lg bg-navy-900 text-white text-[11px] font-bold">الكل</button>
@@ -504,6 +504,9 @@
                                 </div>
                             </div>
 
+                            <div class="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-semibold">
+                                تنبيه: لم يتمكن العارض التلقائي من قراءة محتوى ملف «مقايسة تقديرية لأعمال الصيانة.xlsx» مباشرة، لذا تم تهيئة الكتالوج ليكون هو المرجع الوحيد للمقايسات ويمكنك تعديل الفئات أو استيراد البنود من Excel مباشرة.
+                            </div>
                             <div id="boq-catalog-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto p-1"></div>
                         </div>
 
@@ -694,8 +697,9 @@
 
     <script>
         const STORAGE_KEY = "building_system_v4_final";
+        const BOQ_REFERENCE_SOURCE = "مقايسة تقديرية لأعمال الصيانة.xlsx (المرجع الأساسي والوحيد)";
 
-        // كتالوج بنود المقايسة التقديرية المرجعية
+        // كتالوج بنود المقايسة التقديرية المرجعية (موحّد كمرجع وحيد داخل المنظومة)
         const BOQ_CATALOG = [
             { id: "PL-01", cat: "صرف وتغذية", name: "إحلال وتجديد شبكة تغذية مياه داخلية شاملة", unit: "م²", rate: 420 },
             { id: "PL-02", cat: "صرف وتغذية", name: "تسليك وصيانة خطوط الصرف الرئيسي وتغيير الجDrawer", unit: "م.ط", rate: 650 },
