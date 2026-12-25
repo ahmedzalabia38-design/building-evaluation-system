@@ -495,11 +495,11 @@
                                 </h3>
                                 <div class="flex items-center gap-1.5 flex-wrap" id="boq-cat-filters">
                                     <button type="button" onclick="filterBoqCatalog('all')" class="boq-flt px-2.5 py-1 rounded-lg bg-navy-900 text-white text-[11px] font-bold">الكل</button>
-                                    <button type="button" onclick="filterBoqCatalog('صرف وتغذية')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">صرف وتغذية</button>
-                                    <button type="button" onclick="filterBoqCatalog('عزل مائي')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">عزل مائي</button>
-                                    <button type="button" onclick="filterBoqCatalog('كهرباء')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">كهرباء</button>
-                                    <button type="button" onclick="filterBoqCatalog('أرضيات وبلاط')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">أرضيات وبلاط</button>
                                     <button type="button" onclick="filterBoqCatalog('دهانات وبياض')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">دهانات وبياض</button>
+                                    <button type="button" onclick="filterBoqCatalog('نجارة')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">نجارة</button>
+                                    <button type="button" onclick="filterBoqCatalog('أرضيات وعزل')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">أرضيات وعزل</button>
+                                    <button type="button" onclick="filterBoqCatalog('صرف وتغذية')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">صرف وتغذية</button>
+                                    <button type="button" onclick="filterBoqCatalog('كهرباء')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">كهرباء</button>
                                 </div>
                             </div>
                             <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 font-semibold flex flex-wrap items-center justify-between gap-2">
@@ -699,34 +699,145 @@
 
     <script>
         const STORAGE_KEY = "building_system_v4_final";
-        const BOQ_STORAGE_KEY = "building_boq_catalog_v2_imported_only";
-        let BOQ_REFERENCE_SOURCE = "لم يتم تحميل ملف المقايسة بعد (يعتمد على ملف Excel/CSV فقط)";
+        const BOQ_STORAGE_KEY = "building_boq_catalog_v3_image_only";
+        let BOQ_REFERENCE_SOURCE = "التكلفة التقديرية للأعمال المطلوبة لعملية صيانة ورفع كفاءة مبنى (معتمدة فقط)";
 
-        // كتالوج المقايسات يبدأ فارغاً ويُملأ حصراً من ملف المقايسة المرفوع (CSV / XLSX)
-        let BOQ_CATALOG = [];
-        let boqCatalogLoadedFromFile = false;
+        const STATUS_META = {
+            structural: {
+                label: "تحتاج إلى معاينة إنشائية",
+                desc: "تضرر أعمدة/كمرات، شروخ نافذة بالحوائط الحاملة، هبوط أرضيات، أو صدأ شديد في حديد التسليح.",
+                badgeClass: "bg-red-100 text-red-800 border border-red-300",
+                cardClass: "border-red-600 bg-red-50",
+                textClass: "text-red-900"
+            },
+            urgent: {
+                label: "حالة عاجلة (مقايسات)",
+                desc: "صرف/تغذية، عزل حمامات وسطح، كهرباء، بلاط، رطوبة، أو تلف أبواب وشبابيك.",
+                badgeClass: "bg-orange-100 text-orange-800 border border-orange-300",
+                cardClass: "border-orange-500 bg-orange-50",
+                textClass: "text-orange-900"
+            },
+            moderate: {
+                label: "حالة متوسطة",
+                desc: "تضرر بسيط في نوع واحد فقط (دهانات / نجارة) بدون تضرر إنشائي.",
+                badgeClass: "bg-amber-100 text-amber-800 border border-amber-300",
+                cardClass: "border-amber-400 bg-amber-50",
+                textClass: "text-amber-900"
+            },
+            good: {
+                label: "حالة جيدة",
+                desc: "لا يوجد أي ضرر أو تضرر بسيط جداً في الدهانات.",
+                badgeClass: "bg-emerald-100 text-emerald-800 border border-emerald-300",
+                cardClass: "border-emerald-500 bg-emerald-50",
+                textClass: "text-emerald-900"
+            }
+        };
+
+        // كتالوج المقايسات مدمج حصرياً من صورة المقايسة المرفقة
+        const EMBEDDED_BOQ_CATALOG = [
+            { id: "BOQ-01", cat: "دهانات وبياض", name: "توريد وعمل بياض من مادة مقاومة للعوامل الجوية بطانة وضهارة للواجهات", unit: "م2", rate: 200 },
+            { id: "BOQ-02", cat: "دهانات وبياض", name: "توريد وعمل بياض طرطشة ممسوسة تقسيم حجر بطانة وضهارة للزوم الأسفال", unit: "م2", rate: 150 },
+            { id: "BOQ-03", cat: "دهانات وبياض", name: "توريد وعمل مرمات بياض تخشين مع معالجة الشروخ", unit: "م2", rate: 150 },
+            { id: "BOQ-04", cat: "دهانات وبياض", name: "توريد وعمل دهانات بلاستيك نصف لامع", unit: "م2", rate: 150 },
+            { id: "BOQ-05", cat: "دهانات وبياض", name: "توريد وعمل بياض من الكيماكزيت للأسقف", unit: "م2", rate: 150 },
+            { id: "BOQ-06", cat: "نجارة", name: "تسكيك أبواب وشبابيك خشب مقاسات مختلفة", unit: "عدد", rate: 1500 },
+            { id: "BOQ-07", cat: "نجارة", name: "دهان شبابيك حماية والسعر يشمل تغيير الزجاج التالف", unit: "عدد", rate: 600 },
+            { id: "BOQ-08", cat: "أرضيات وعزل", name: "توريد وتركيب سيراميك أرضيات", unit: "م2", rate: 400 },
+            { id: "BOQ-09", cat: "أرضيات وعزل", name: "توريد وتركيب سيراميك حوائط", unit: "م2", rate: 450 },
+            { id: "BOQ-10", cat: "أرضيات وعزل", name: "توريد وصب خرسانة ميول من كسر الطوب والاسمنت", unit: "م2", rate: 250 },
+            { id: "BOQ-11", cat: "أرضيات وعزل", name: "توريد وتركيب بلاط موزايكو 30*30*3 سم للسطح", unit: "م2", rate: 300 },
+            { id: "BOQ-12", cat: "أرضيات وعزل", name: "توريد وتركيب طبقة عازلة لرطوبة من اللفائف البيتومينية", unit: "م2", rate: 220 },
+            { id: "BOQ-13", cat: "أرضيات وعزل", name: "توريد وتركيب طبقة عازلة للحرارة", unit: "م2", rate: 150 },
+            { id: "BOQ-14", cat: "صرف وتغذية", name: "توريد وتركيب سيفون أرضية", unit: "عدد", rate: 500 },
+            { id: "BOQ-15", cat: "صرف وتغذية", name: "توريد وتركيب محبس بولي بروبيلين دفن", unit: "عدد", rate: 500 },
+            { id: "BOQ-16", cat: "صرف وتغذية", name: "توريد وتركيب حمام إفرنجي بصندوق طرد منخفض", unit: "عدد", rate: 5000 },
+            { id: "BOQ-17", cat: "صرف وتغذية", name: "توريد وتركيب حوض غسيل أيدي من الصيني شامل الخلاط", unit: "عدد", rate: 4500 },
+            { id: "BOQ-18", cat: "صرف وتغذية", name: "توريد وتركيب حوض مطبخ شامل الخلاط", unit: "عدد", rate: 4000 },
+            { id: "BOQ-20", cat: "صرف وتغذية", name: "توريد وتركيب مواسير تغذية للمياه 1 بوصة", unit: "م.ط", rate: 280 },
+            { id: "BOQ-21", cat: "صرف وتغذية", name: "توريد وتركيب جرجوري صرف مطر", unit: "عدد", rate: 1500 },
+            { id: "BOQ-21A", cat: "صرف وتغذية", name: "توريد وتركيب مواسير صرف قطر 2 بوصة", unit: "م.ط", rate: 250 },
+            { id: "BOQ-21B", cat: "صرف وتغذية", name: "توريد وتركيب مواسير صرف قطر 3 بوصة", unit: "م.ط", rate: 350 },
+            { id: "BOQ-21C", cat: "صرف وتغذية", name: "توريد وتركيب مواسير صرف قطر 4 بوصة", unit: "م.ط", rate: 400 },
+            { id: "BOQ-22", cat: "صرف وتغذية", name: "توريد وتركيب جاليتراب", unit: "عدد", rate: 1000 },
+            { id: "BOQ-23", cat: "صرف وتغذية", name: "توريد وتركيب غرف تفتيش والسعر يشمل صيانة الخط القديم والتوصيلات اللازمة", unit: "عدد", rate: 5000 },
+            { id: "BOQ-24", cat: "كهرباء", name: "مراجعة الوصلات الكهربائية وتغيير جميع لقم المفاتيح والبرايز القديمة والشاسيهات بأخرى جديدة", unit: "مق", rate: 30000 },
+            { id: "BOQ-25", cat: "كهرباء", name: "توريد وتركيب دائرة لتغذية 4 مخارج إنارة شاملة الأسلاك", unit: "عدد", rate: 650 },
+            { id: "BOQ-26", cat: "كهرباء", name: "توريد وتركيب دائرة لتغذية بريزة 4 مخارج بريزة عادية شاملة الأسلاك", unit: "عدد", rate: 750 },
+            { id: "BOQ-27", cat: "كهرباء", name: "توريد وتركيب دائرة بريزة قوى شاملة الأسلاك", unit: "عدد", rate: 600 },
+            { id: "BOQ-28", cat: "كهرباء", name: "توريد وتركيب دائرة تكييف شاملة الأسلاك", unit: "عدد", rate: 1000 },
+            { id: "BOQ-29", cat: "كهرباء", name: "توريد وتركيب دائرة مخرج نت", unit: "عدد", rate: 450 },
+            { id: "BOQ-30", cat: "كهرباء", name: "توريد وتركيب دائرة مخرج جرس", unit: "عدد", rate: 400 },
+            { id: "BOQ-31", cat: "كهرباء", name: "توريد وتركيب دائرة مخرج تليفون", unit: "عدد", rate: 400 },
+            { id: "BOQ-32", cat: "كهرباء", name: "توريد وتركيب كشافات 120 سم 2 لمبة", unit: "عدد", rate: 1500 },
+            { id: "BOQ-33", cat: "كهرباء", name: "توريد وتركيب كشافات 60 سم 2 لمبة", unit: "عدد", rate: 900 },
+            { id: "BOQ-34", cat: "كهرباء", name: "توريد وتركيب وتوصيل لوحة عمومية (24 خط بالعمومي) شاملة المفاتيح والبارات النحاس والأرضي", unit: "عدد", rate: 15000 },
+            { id: "BOQ-35", cat: "كهرباء", name: "توريد وتركيب وتوصيل لوحة فرعية (24 خط بالعمومي) شاملة المفاتيح والبارات النحاس والأرضي", unit: "عدد", rate: 10000 }
+        ];
+
+        let BOQ_CATALOG = [...EMBEDDED_BOQ_CATALOG];
+        let boqCatalogLoadedFromFile = true;
 
         function loadBoqCatalogFromStorage() {
+            BOQ_CATALOG = [...EMBEDDED_BOQ_CATALOG];
+            boqCatalogLoadedFromFile = true;
+            BOQ_REFERENCE_SOURCE = "التكلفة التقديرية للأعمال المطلوبة لعملية صيانة ورفع كفاءة مبنى (معتمدة فقط)";
+            saveBoqCatalogToStorage();
+        }
+
+        // حالة التشغيل والمتغيرات العامة للمنظومة
+        let records = [];
+        let selectedBoq = [];
+        let currentBoqCat = "all";
+        let recordsStatusFilter = "all";
+        let pendingExcelRows = [];
+        let modalBuildingId = null;
+        let doughnutChartInstance = null;
+        let barChartInstance = null;
+        let photosState = { exterior: [], interior: [], defects: [] };
+
+        function loadRecords() {
             try {
-                const raw = localStorage.getItem(BOQ_STORAGE_KEY);
-                if (!raw) {
-                    BOQ_CATALOG = [];
-                    boqCatalogLoadedFromFile = false;
-                    return;
-                }
-                const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed.items) && parsed.items.length) {
-                    BOQ_CATALOG = parsed.items;
-                    boqCatalogLoadedFromFile = true;
-                    if (parsed.source) BOQ_REFERENCE_SOURCE = parsed.source;
-                } else {
-                    BOQ_CATALOG = [];
-                    boqCatalogLoadedFromFile = false;
-                }
+                const raw = localStorage.getItem(STORAGE_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                records = Array.isArray(parsed) ? parsed : [];
             } catch (e) {
-                BOQ_CATALOG = [];
-                boqCatalogLoadedFromFile = false;
+                records = [];
             }
+        }
+
+        function saveRecords() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+            } catch (e) {
+                showToast("تعذر حفظ السجلات في التخزين المحلي (قد تكون الصور كبيرة)");
+            }
+        }
+
+        function formatNum(num) {
+            const n = Number(num);
+            if (!Number.isFinite(n)) return "0";
+            return n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
+        let toastTimer = null;
+        function showToast(message) {
+            const el = document.getElementById("toast");
+            if (!el) return;
+            el.textContent = message;
+            el.classList.remove("hidden");
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                el.classList.add("hidden");
+            }, 3200);
         }
 
         function saveBoqCatalogToStorage() {
@@ -741,30 +852,7 @@
         }
 
         async function tryAutoLoadBoqCsv() {
-            if (localStorage.getItem(BOQ_STORAGE_KEY)) return;
-            const candidatePaths = [
-                "./مقايسة تقديرية لأعمال الصيان2ة.csv",
-                encodeURI("./مقايسة تقديرية لأعمال الصيان2ة.csv")
-            ];
-            for (const path of candidatePaths) {
-                try {
-                    const res = await fetch(path, { cache: "no-store" });
-                    if (!res.ok) continue;
-                    const buf = await res.arrayBuffer();
-                    const wb = XLSX.read(new Uint8Array(buf), { type: "array" });
-                    const ws = wb.Sheets[wb.SheetNames[0]];
-                    const json = XLSX.utils.sheet_to_json(ws, { defval: "" });
-                    const items = normalizeBoqRows(json);
-                    if (items.length) {
-                        BOQ_CATALOG = items;
-                        BOQ_REFERENCE_SOURCE = "مقايسة تقديرية لأعمال الصيان2ة.csv (تلقائي)";
-                        saveBoqCatalogToStorage();
-                        break;
-                    }
-                } catch (_) {
-                    // تجاهل إذا لم يكن الملف مرفوعاً بجوار index.html
-                }
-            }
+            return;
         }
 
         function updateBoqSourceBadge() {
@@ -826,16 +914,16 @@
             };
             reader.readAsArrayBuffer(file);
         }
-        async function initApp() {
+        function initApp() {
             loadRecords();
             loadBoqCatalogFromStorage();
-            await tryAutoLoadBoqCsv();
+            tryAutoLoadBoqCsv();
             updateBoqSourceBadge();
             renderBoqCatalog();
             renderSelectedBoq();
             evaluateLiveStatus();
             refreshAllViews();
-            lucide.createIcons();
+            if (window.lucide) lucide.createIcons();
         }
 
         function switchTab(tabName) {
