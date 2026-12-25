@@ -500,8 +500,10 @@
                                     <button type="button" onclick="filterBoqCatalog('كهرباء')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">كهرباء</button>
                                     <button type="button" onclick="filterBoqCatalog('أرضيات وبلاط')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">أرضيات وبلاط</button>
                                     <button type="button" onclick="filterBoqCatalog('دهانات وبياض')" class="boq-flt px-2.5 py-1 rounded-lg bg-white text-slate-700 text-[11px] font-bold border">دهانات وبياض</button>
+                                </div>
+                            </div>
                             <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 font-semibold flex flex-wrap items-center justify-between gap-2">
-                                <span id="boq-source-label">المرجع الحالي: <strong id="boq-source-name">مقايسة تقديرية لأعمال الصيان2ة.csv</strong> (<span id="boq-catalog-count">6</span> بنود)</span>
+                                <span id="boq-source-label">المرجع الحالي: <strong id="boq-source-name">لم يتم تحميل ملف المقايسة بعد</strong> (<span id="boq-catalog-count">0</span> بنود)</span>
                                 <label class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer font-bold">
                                     تحميل ملف المقايسة (CSV / XLSX)
                                     <input type="file" id="boq-file-input" accept=".csv,.xlsx,.xls" onchange="handleBoqFileUpload(event)" class="hidden">
@@ -697,29 +699,33 @@
 
     <script>
         const STORAGE_KEY = "building_system_v4_final";
-        const BOQ_STORAGE_KEY = "building_boq_catalog_v1";
-        let BOQ_REFERENCE_SOURCE = "مقايسة تقديرية لأعمال الصيان2ة.csv (المرجع الأساسي والوحيد)";
+        const BOQ_STORAGE_KEY = "building_boq_catalog_v2_imported_only";
+        let BOQ_REFERENCE_SOURCE = "لم يتم تحميل ملف المقايسة بعد (يعتمد على ملف Excel/CSV فقط)";
 
-        // كتالوج بنود المقايسة التقديرية المرجعية (يُحدّث تلقائياً عند رفع ملف CSV/XLSX أو من التخزين المحلي)
-        let BOQ_CATALOG = [
-            { id: "BOQ-01", cat: "صرف وتغذية", name: "توريد وتركيب مواسير تغذية مياه وصرف صحي (حسب المقايسة)", unit: "م.ط", rate: 0 },
-            { id: "BOQ-02", cat: "عزل مائي", name: "أعمال عزل مائي وحراري للأسطح ودورات المياه (حسب المقايسة)", unit: "م²", rate: 0 },
-            { id: "BOQ-03", cat: "كهرباء", name: "أعمال صيانة وتأهيل شبكات ولوحات الكهرباء (حسب المقايسة)", unit: "مقطوعية", rate: 0 },
-            { id: "BOQ-04", cat: "أرضيات وبلاط", name: "إحلال وتجديد أرضيات وسيراميك وبلاط (حسب المقايسة)", unit: "م²", rate: 0 },
-            { id: "BOQ-05", cat: "دهانات وبياض", name: "معالجة رطوبة ودهانات حوائط وأسقف (حسب المقايسة)", unit: "م²", rate: 0 },
-            { id: "BOQ-06", cat: "نجارة وألوميتال", name: "إصلاح وتوريد أبواب وشبابيك خشب وألوميتال (حسب المقايسة)", unit: "عدد", rate: 0 }
-        ];
+        // كتالوج المقايسات يبدأ فارغاً ويُملأ حصراً من ملف المقايسة المرفوع (CSV / XLSX)
+        let BOQ_CATALOG = [];
+        let boqCatalogLoadedFromFile = false;
+
         function loadBoqCatalogFromStorage() {
             try {
                 const raw = localStorage.getItem(BOQ_STORAGE_KEY);
-                if (!raw) return;
+                if (!raw) {
+                    BOQ_CATALOG = [];
+                    boqCatalogLoadedFromFile = false;
+                    return;
+                }
                 const parsed = JSON.parse(raw);
                 if (Array.isArray(parsed.items) && parsed.items.length) {
                     BOQ_CATALOG = parsed.items;
+                    boqCatalogLoadedFromFile = true;
                     if (parsed.source) BOQ_REFERENCE_SOURCE = parsed.source;
+                } else {
+                    BOQ_CATALOG = [];
+                    boqCatalogLoadedFromFile = false;
                 }
             } catch (e) {
-                // تجاهل أخطاء التخزين المحلي
+                BOQ_CATALOG = [];
+                boqCatalogLoadedFromFile = false;
             }
         }
 
@@ -731,6 +737,33 @@
                 }));
             } catch (e) {
                 // تجاهل أخطاء التخزين المحلي
+            }
+        }
+
+        async function tryAutoLoadBoqCsv() {
+            if (localStorage.getItem(BOQ_STORAGE_KEY)) return;
+            const candidatePaths = [
+                "./مقايسة تقديرية لأعمال الصيان2ة.csv",
+                encodeURI("./مقايسة تقديرية لأعمال الصيان2ة.csv")
+            ];
+            for (const path of candidatePaths) {
+                try {
+                    const res = await fetch(path, { cache: "no-store" });
+                    if (!res.ok) continue;
+                    const buf = await res.arrayBuffer();
+                    const wb = XLSX.read(new Uint8Array(buf), { type: "array" });
+                    const ws = wb.Sheets[wb.SheetNames[0]];
+                    const json = XLSX.utils.sheet_to_json(ws, { defval: "" });
+                    const items = normalizeBoqRows(json);
+                    if (items.length) {
+                        BOQ_CATALOG = items;
+                        BOQ_REFERENCE_SOURCE = "مقايسة تقديرية لأعمال الصيان2ة.csv (تلقائي)";
+                        saveBoqCatalogToStorage();
+                        break;
+                    }
+                } catch (_) {
+                    // تجاهل إذا لم يكن الملف مرفوعاً بجوار index.html
+                }
             }
         }
 
@@ -780,6 +813,7 @@
                     }
                     BOQ_CATALOG = items;
                     BOQ_REFERENCE_SOURCE = file.name;
+                    boqCatalogLoadedFromFile = true;
                     selectedBoq = [];
                     saveBoqCatalogToStorage();
                     updateBoqSourceBadge();
@@ -792,10 +826,10 @@
             };
             reader.readAsArrayBuffer(file);
         }
-
-        function initApp() {
+        async function initApp() {
             loadRecords();
             loadBoqCatalogFromStorage();
+            await tryAutoLoadBoqCsv();
             updateBoqSourceBadge();
             renderBoqCatalog();
             renderSelectedBoq();
@@ -877,9 +911,24 @@
 
         function renderBoqCatalog() {
             const list = document.getElementById("boq-catalog-list");
+            if (!boqCatalogLoadedFromFile || !BOQ_CATALOG.length) {
+                list.innerHTML = `
+                    <div class="col-span-full p-6 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-center space-y-2">
+                        <div class="text-xs font-extrabold text-navy-900">لا توجد بنود مقايسة محملة حالياً</div>
+                        <p class="text-[11px] text-slate-500">يرجى رفع ملف المقايسة (CSV أو XLSX) من الزر بالأعلى لاعتماد بنوده فقط داخل المنظومة.</p>
+                    </div>
+                `;
+                return;
+            }
+
             const items = currentBoqCat === "all"
                 ? BOQ_CATALOG
                 : BOQ_CATALOG.filter(b => b.cat === currentBoqCat);
+
+            if (!items.length) {
+                list.innerHTML = `<div class="col-span-full p-4 text-center text-xs text-slate-400">لا توجد بنود في هذه الفئة ضمن الملف المحمّل.</div>`;
+                return;
+            }
 
             list.innerHTML = items.map(item => {
                 const already = selectedBoq.some(s => s.id === item.id);
@@ -1687,14 +1736,14 @@
         function loadSampleData() {
             const samples = [
                 { id: "SMP-1", name: "مبنى هندسة ري شبرا", entity: "مصلحة الري", sector: "قطاع الري", central: "الإدارة المركزية للمباني", general: "الإدارة العامة للمرافق", gov: "القاهرة", authority: "ملكية الوزارة", coords: "30.068, 31.245", floors: 4, area: 400, height: 3.3, status: "structural", totalBoq: 0, boq: [], photos: { exterior: [], interior: [], defects: [] }, desc: "شروخ مائلة بالحوائط الحاملة وتحتاج معاينة إنشائية عاجلة.", updatedAt: "2026-12-20" },
-                { id: "SMP-2", name: "مبنى منطقة صرف طنطا", entity: "هيئة الصرف", sector: "قطاع الصرف", central: "الإدارة المركزية للدلتا", general: "الإدارة العامة لصرف الغربية", gov: "الغربية", authority: "ملكية الوزارة", coords: "30.786, 31.000", floors: 3, area: 320, height: 3.2, status: "urgent", totalBoq: 145000, boq: [{ id: "WP-01", cat: "عزل مائي", name: "عزل مائي للأسطح بنظام لفائف البيتومين 4 مم", unit: "م²", qty: 320, rate: 310 }, { id: "PL-03", cat: "صرف وتغذية", name: "توريد وتركيب طقم حمام كامل", unit: "عدد", qty: 5, rate: 8500 }], photos: { exterior: [], interior: [], defects: [] }, desc: "تلف عزل السطح واحتياج لصيانة دورات المياه.", updatedAt: "2026-12-21" },
-                { id: "SMP-3", name: "مبنى الإدارة العامة للمساحة", entity: "هيئة المساحة", sector: "قطاع المساحة", central: "الإدارة المركزية للجيزة", general: "الإدارة العامة للخرائط", gov: "الجيزة", authority: "إيجار", coords: "30.027, 31.209", floors: 2, area: 260, height: 3.1, status: "moderate", totalBoq: 35100, boq: [{ id: "PT-02", cat: "دهانات وبياض", name: "دهانات بلاستيك نصف لامع للحوائط والأسقف", unit: "م²", qty: 260, rate: 135 }], photos: { exterior: [], interior: [], defects: [] }, desc: "تقشر دهانات داخلية بسيطة بدون تأثير إنشائي.", updatedAt: "2026-12-22" },
+                { id: "SMP-2", name: "مبنى منطقة صرف طنطا", entity: "هيئة الصرف", sector: "قطاع الصرف", central: "الإدارة المركزية للدلتا", general: "الإدارة العامة لصرف الغربية", gov: "الغربية", authority: "ملكية الوزارة", coords: "30.786, 31.000", floors: 3, area: 320, height: 3.2, status: "urgent", totalBoq: 0, boq: [], photos: { exterior: [], interior: [], defects: [] }, desc: "تلف عزل السطح واحتياج لصيانة دورات المياه.", updatedAt: "2026-12-21" },
+                { id: "SMP-3", name: "مبنى الإدارة العامة للمساحة", entity: "هيئة المساحة", sector: "قطاع المساحة", central: "الإدارة المركزية للجيزة", general: "الإدارة العامة للخرائط", gov: "الجيزة", authority: "إيجار", coords: "30.027, 31.209", floors: 2, area: 260, height: 3.1, status: "moderate", totalBoq: 0, boq: [], photos: { exterior: [], interior: [], defects: [] }, desc: "تقشر دهانات داخلية بسيطة بدون تأثير إنشائي.", updatedAt: "2026-12-22" },
                 { id: "SMP-4", name: "مجمع الخدمات الميكانيكية", entity: "مصلحة الميكانيكا", sector: "قطاع الميكانيكا", central: "الإدارة المركزية للورش", general: "الإدارة العامة للصيانة", gov: "الإسكندرية", authority: "ملكية الوزارة", coords: "31.200, 29.918", floors: 2, area: 500, height: 3.6, status: "good", totalBoq: 0, boq: [], photos: { exterior: [], interior: [], defects: [] }, desc: "حالة فنية جيدة وصيانة وقائية منتظمة.", updatedAt: "2026-12-23" }
             ];
             records = samples;
             saveRecords();
             refreshAllViews();
-            showToast("تم تحميل 4 مبانٍ تجريبية");
+            showToast("تم تحميل 4 مبانٍ تجريبية (بدون بنود مقايسة افتراضية)");
         }
 
         window.addEventListener("DOMContentLoaded", initApp);
